@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { ShieldCheck, Trash2, RefreshCw, Volume2, HardDrive, Info, Download } from 'lucide-react';
 import { clearHistory, getHistory } from '../history';
 import { rippleTap } from '../uiHelpers';
@@ -12,6 +13,7 @@ export function SettingsPanel({
   onRestartUpdate,
   showToast
 }) {
+  const isNative = Capacitor.isNativePlatform();
   const [historyCount, setHistoryCount] = useState(() => getHistory().length);
   const [hapticEnabled, setHapticEnabled] = useState(() => {
     return localStorage.getItem('novashare_haptics') !== 'false';
@@ -36,8 +38,8 @@ export function SettingsPanel({
   return (
     <div className="flex-1 flex flex-col gap-5 pb-2 animate-[fadeIn_0.2s_ease-out]">
 
-      {/* SECTION 2: APP PREFERENCES */}
-      <div className="bg-[rgba(30,41,59,0.35)] border border-white/[0.08] rounded-2xl p-4 flex flex-col gap-3">
+      {/* SECTION 2: APP PREFERENCES (native only) */}
+      {isNative && <div className="bg-[rgba(30,41,59,0.35)] border border-white/[0.08] rounded-2xl p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-accent-purple font-heading font-semibold text-[0.92rem]">
           <Volume2 size={18} />
           <span>Sound & Feedback</span>
@@ -58,7 +60,7 @@ export function SettingsPanel({
             <div className={`w-4 h-4 rounded-full ${hapticEnabled ? 'bg-[#06222c]' : 'bg-text-muted'}`} />
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* SECTION 3: STORAGE & HISTORY */}
       <div className="bg-[rgba(30,41,59,0.35)] border border-white/[0.08] rounded-2xl p-4 flex flex-col gap-3">
@@ -103,7 +105,7 @@ export function SettingsPanel({
           </span>
         </div>
 
-        {appUpdate && appUpdate.status === 'downloaded' ? (
+        {!isNative ? null : appUpdate && appUpdate.status === 'downloaded' ? (
           <button
             type="button"
             className="flex items-center justify-center gap-2 bg-accent-green/15 border border-accent-green text-accent-green font-medium text-[0.82rem] py-2 px-3 rounded-xl cursor-pointer transition-colors hover:bg-accent-green/25 mt-2"

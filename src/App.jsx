@@ -23,6 +23,8 @@ import {
   ArrowRight,
   AlertCircle,
   Zap,
+  PanelLeftClose,
+  PanelLeftOpen,
   Laptop,
   Info,
   QrCode,
@@ -144,7 +146,7 @@ const CHUNK_SIZE = 64 * 1024; // 64KB chunks for P2P WebRTC
 const LOCAL_SOCKET_CHUNK_SIZE = 256 * 1024; // 256KB chunks for direct TCP sockets (Wi-Fi Direct)
 
 // Left-right order the Home/Apps/History tabs cycle through on a swipe.
-const HOME_TAB_ORDER = ['home', 'apps', 'history'];
+const HOME_TAB_ORDER = Capacitor.isNativePlatform() ? ['home', 'apps', 'history'] : ['home', 'history'];
 
 // STUN-only fails behind carrier-grade / symmetric NAT (common on mobile
 // data) — TURN relay is the fallback for those cases. Open Relay Project
@@ -169,6 +171,14 @@ function App() {
   // Navigation & Mode States
   const [mode, setMode] = useState('home'); // 'home' | 'p2p-send' | 'p2p-receive'
   const [mainNavTab, setMainNavTab] = useState('home'); // 'home' | 'connect' | 'settings'
+  // Desktop sidebar can collapse to an icon rail; remembered across visits.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('novashare.sidebarCollapsed') === '1'; } catch { return false; }
+  });
+  const toggleSidebar = () => setSidebarCollapsed((v) => {
+    try { localStorage.setItem('novashare.sidebarCollapsed', v ? '0' : '1'); } catch { /* storage unavailable */ }
+    return !v;
+  });
   const [homeTab, setHomeTab] = useState('home'); // 'home' | 'apps'
   const homeTabSwipeRef = useRef({ x: 0, y: 0, active: false });
 
@@ -566,10 +576,11 @@ function App() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     runUpdateCheck();
-    const handle = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+    // addListener returns a Promise; the handle only exists once it resolves.
+    const handlePromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive) runUpdateCheck();
     });
-    return () => { handle.remove(); };
+    return () => { handlePromise.then((h) => h.remove()).catch(() => {}); };
   }, []);
 
   // Resume-after-restart (feature: cross-process-kill transfer resume) — on
@@ -753,7 +764,8 @@ function App() {
   useEffect(() => { showChatAppsRef.current = showChatApps; }, [showChatApps]);
 
   useEffect(() => {
-    const handle = CapacitorApp.addListener('backButton', () => {
+    // addListener returns a Promise; the handle only exists once it resolves.
+    const handlePromise = CapacitorApp.addListener('backButton', () => {
       if (chatPreviewItemRef.current) {
         setChatPreviewItem(null);
         return;
@@ -788,7 +800,7 @@ function App() {
       }
       CapacitorApp.exitApp();
     });
-    return () => { handle.remove(); };
+    return () => { handlePromise.then((h) => h.remove()).catch(() => {}); };
     // resetToHome only touches refs/setters, so the version captured on
     // mount behaves identically to any later render's — safe to omit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3282,12 +3294,23 @@ function App() {
     (m) => m.direction === 'received' && (m.sortTs || 0) > lastReadChatTs
   ).length;
 
+  // Web desktop gets a sidebar shell; native (Capacitor) keeps the mobile layout.
+  const isDesk = !Capacitor.isNativePlatform();
+  const DESK_NAV_BTN = !isDesk ? '' : `lg:flex-none lg:gap-3 lg:py-3 lg:rounded-xl lg:text-[0.95rem] [&_svg]:shrink-0 ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'lg:justify-start lg:px-4'}`;
+  const sectionTitle = mainNavTab === 'connect' ? 'Connect & Chat' : mainNavTab === 'settings' ? 'Settings' : 'Share files';
+
   return (
     <>
-      <div className="max-w-[1200px] w-full min-h-0 flex-1 mx-auto flex flex-col justify-start overflow-x-hidden gap-3 max-[640px]:gap-2 p-5 max-[640px]:p-3 max-[380px]:p-2 pt-[max(1.25rem,env(safe-area-inset-top))] max-[640px]:pt-[max(0.75rem,env(safe-area-inset-top))] max-[380px]:pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] max-[640px]:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-[380px]:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className={`max-w-[1200px] w-full min-h-0 flex-1 mx-auto flex flex-col justify-start overflow-x-hidden gap-3 max-[640px]:gap-2 p-5 max-[640px]:p-3 max-[380px]:p-2 pt-[max(1.25rem,env(safe-area-inset-top))] max-[640px]:pt-[max(0.75rem,env(safe-area-inset-top))] max-[380px]:pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] max-[640px]:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-[380px]:pb-[max(0.5rem,env(safe-area-inset-bottom))] ${isDesk ? `lg:max-w-none ${sidebarCollapsed ? 'lg:pl-[104px]' : 'lg:pl-[272px]'} lg:pr-10 lg:pt-8 lg:pb-10 lg:flex-none lg:min-h-full lg:overflow-visible` : ''}`}>
       {/* HEADER */}
-      <header className="flex items-center justify-between border-b border-border pb-5 max-[640px]:pb-3 max-[640px]:gap-2">
-        <div className="flex items-center gap-3 cursor-pointer" onClick={resetToHome}>
+      <header className={`flex items-center justify-between border-b border-border pb-5 max-[640px]:pb-3 max-[640px]:gap-2 ${isDesk ? 'lg:max-w-[960px] lg:w-full lg:mx-auto lg:pb-4' : ''}`}>
+        {isDesk && (
+          <div className="hidden lg:flex flex-col gap-0.5">
+            <h2 className="text-[1.6rem] font-bold font-heading text-text-primary m-0 leading-tight">{sectionTitle}</h2>
+            <p className="text-[0.85rem] text-text-muted m-0">Encrypted peer-to-peer transfers, straight from your browser.</p>
+          </div>
+        )}
+        <div className={`flex items-center gap-3 cursor-pointer ${isDesk ? 'lg:hidden' : ''}`} onClick={resetToHome}>
           <Zap
             size={32}
             className="text-accent-purple drop-shadow-[0_0_8px_rgba(125,211,255,0.5)] w-8 h-8 max-[640px]:w-6 max-[640px]:h-6"
@@ -3418,12 +3441,13 @@ function App() {
       )}
 
       {/* MAIN LAYOUT CONTAINER */}
-      <main className={`flex-1 min-h-0 flex flex-col items-center justify-start py-2 ${isKeyboardOpen ? 'pb-2' : 'pb-14'}`}>
+      <main className={`flex-1 min-h-0 ${isDesk ? 'lg:flex-none lg:min-h-0' : ''} flex flex-col items-center justify-start py-2 ${isKeyboardOpen ? 'pb-2' : Capacitor.isNativePlatform() ? 'pb-14' : `pb-[calc(5.5rem+env(safe-area-inset-bottom))] ${isDesk ? 'lg:pb-2' : ''}`}`}>
         <div
-          className={`w-full ${Capacitor.isNativePlatform() ? 'max-w-[490px]' : 'max-w-[490px] md:max-w-[640px] lg:max-w-[760px]'} flex-1 min-h-0 flex flex-col justify-start p-4 max-[640px]:p-3.5 max-[380px]:p-3 md:p-8 lg:p-10 bg-[rgba(15,23,42,0.45)] backdrop-blur-2xl border border-white/[0.08] rounded-[20px] shadow-[0_10px_30px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.07),0_0_40px_rgba(125,211,255,0.04)] transition-[border-color,box-shadow,max-width] duration-300 hover:border-[rgba(125,211,255,0.25)] hover:shadow-[0_12px_36px_rgba(0,0,0,0.5),inset_0_1px_1px_rgba(255,255,255,0.12),0_0_50px_rgba(125,211,255,0.08)] overflow-y-auto touch-pan-y`}
+          className={`w-full ${Capacitor.isNativePlatform() ? 'max-w-[490px]' : 'max-w-[490px] md:max-w-[640px] lg:max-w-[960px]'} flex-1 min-h-0 ${isDesk ? 'lg:flex-none lg:overflow-visible' : ''} flex flex-col justify-start p-4 max-[640px]:p-3.5 max-[380px]:p-3 md:p-8 lg:p-10 bg-[rgba(15,23,42,0.45)] backdrop-blur-2xl border border-white/[0.08] rounded-[20px] shadow-[0_10px_30px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.07),0_0_40px_rgba(125,211,255,0.04)] transition-[border-color,box-shadow,max-width] duration-300 hover:border-[rgba(125,211,255,0.25)] hover:shadow-[0_12px_36px_rgba(0,0,0,0.5),inset_0_1px_1px_rgba(255,255,255,0.12),0_0_50px_rgba(125,211,255,0.08)] overflow-y-auto touch-pan-y ${isDesk ? 'lg:overflow-y-visible' : ''}`}
         >
           {mainNavTab === 'connect' ? (
             <ConnectPanel
+              desktop={isDesk}
               mode={mode}
               roomCode={roomCode}
               targetPeerId={targetPeerId}
@@ -3496,7 +3520,7 @@ function App() {
           <>
             {mode === 'home' && (
               <div className="flex-1 min-h-0 flex flex-col w-full">
-              <div className="text-center mb-4 max-[640px]:mb-3 flex-shrink-0">
+              <div className={`text-center mb-4 max-[640px]:mb-3 flex-shrink-0 ${isDesk ? 'lg:hidden' : ''}`}>
                 <h2 className="text-[1.5rem] max-[640px]:text-[1.35rem] max-[380px]:text-[1.2rem] leading-[1.2] mb-1 font-bold glow-text">Secure P2P File Sharing</h2>
                 <p className="text-text-secondary text-[0.82rem] max-[380px]:text-[0.75rem]">Transfer files directly browser-to-browser. Encrypted & private.</p>
               </div>
@@ -3519,6 +3543,7 @@ function App() {
                   >
                     Home
                   </button>
+                  {Capacitor.isNativePlatform() && (
                   <button
                     type="button"
                     className={`flex-1 border-0 font-heading text-[0.82rem] font-bold py-2 px-3 rounded-xl cursor-pointer transition-all duration-200 ${
@@ -3530,6 +3555,7 @@ function App() {
                   >
                     Apps
                   </button>
+                  )}
                   <button
                     type="button"
                     className={`flex-1 border-0 font-heading text-[0.82rem] font-bold py-2 px-3 rounded-xl cursor-pointer transition-all duration-200 flex items-center justify-center gap-1.5 ${
@@ -3574,7 +3600,7 @@ function App() {
               {/* FILE DROP ZONE (IF NO FILES SELECTED) */}
               {selectedFiles.length === 0 ? (
                 <div
-                  className={`group flex-shrink-0 border-2 border-dashed rounded-2xl p-5 max-[640px]:p-4 text-center cursor-pointer bg-gradient-to-b from-white/[0.04] to-white/[0.01] backdrop-blur-xl transition-all duration-300 relative overflow-hidden shadow-lg ${
+                  className={`group flex-shrink-0 border-2 border-dashed rounded-2xl p-5 max-[640px]:p-4 ${isDesk ? 'lg:py-14' : ''} text-center cursor-pointer bg-gradient-to-b from-white/[0.04] to-white/[0.01] backdrop-blur-xl transition-all duration-300 relative overflow-hidden shadow-lg ${
                     dragActive
                       ? 'border-accent-cyan bg-accent-cyan/10 shadow-[0_0_30px_rgba(45,212,191,0.25)]'
                       : 'border-accent-purple/30 hover:border-accent-cyan/60 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)]'
@@ -3634,6 +3660,7 @@ function App() {
                   >
                     <FolderUp size={13} className="text-accent-purple" /> Folder
                   </button>
+                  {Capacitor.isNativePlatform() && (
                   <button
                     type="button"
                     className="py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-text-secondary hover:text-text-primary text-[0.76rem] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors active:scale-95"
@@ -3641,6 +3668,7 @@ function App() {
                   >
                     <Smartphone size={13} className="text-accent-cyan" /> Apps
                   </button>
+                  )}
                   <button
                     type="button"
                     className="py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-text-secondary hover:text-text-primary text-[0.76rem] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors active:scale-95"
@@ -3719,7 +3747,7 @@ function App() {
                         {[
                           { label: 'Add Files', icon: <UploadCloud size={16} />, onClick: triggerFileInput },
                           { label: 'Add Folder', icon: <FolderUp size={16} />, onClick: triggerFolderInput },
-                          { label: 'Add Apps', icon: <Smartphone size={16} />, onClick: () => setShowAddApps(true) },
+                          ...(Capacitor.isNativePlatform() ? [{ label: 'Add Apps', icon: <Smartphone size={16} />, onClick: () => setShowAddApps(true) }] : []),
                           { label: 'Send Text', icon: <Type size={16} />, onClick: () => setShowTextModal(true) }
                         ].map((action) => (
                           <button
@@ -4588,11 +4616,23 @@ function App() {
       </main>
 
       {/* BOTTOM NAVIGATION BAR (Hidden when keyboard is open) */}
-      {!isKeyboardOpen && (
-        <nav className="fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] left-1/2 -translate-x-1/2 z-[1000] w-[calc(100%-2rem)] max-w-[390px] bg-[rgba(15,23,42,0.88)] backdrop-blur-2xl border border-white/[0.12] rounded-full p-1.5 flex items-center justify-between shadow-[0_10px_30px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.12)]">
+      {/* Focus-based keyboard detection also fires for desktop inputs, so on web the nav stays mounted and is only hidden below the sidebar breakpoint. */}
+      {(!isKeyboardOpen || isDesk) && (
+        <nav className={`${isDesk && isKeyboardOpen ? 'max-lg:hidden' : ''} fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.5rem))] left-1/2 -translate-x-1/2 z-[1000] w-[calc(100%-2rem)] max-w-[390px] bg-[rgba(15,23,42,0.88)] backdrop-blur-2xl border border-white/[0.12] rounded-full p-1.5 flex items-center justify-between shadow-[0_10px_30px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.12)] ${isDesk ? `lg:top-0 lg:bottom-0 lg:left-0 lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-[240px]'} lg:max-w-none lg:rounded-none lg:flex-col lg:items-stretch lg:justify-start lg:gap-1.5 lg:p-4 lg:pt-7 lg:border-0 lg:border-r lg:border-white/[0.08] lg:shadow-none lg:bg-[rgba(8,12,24,0.92)]` : ''}`}>
+          {isDesk && (
+            <div className={`hidden lg:flex items-center gap-2.5 pb-6 mb-2 cursor-pointer border-b border-white/[0.06] ${sidebarCollapsed ? 'justify-center' : 'px-2'}`} onClick={resetToHome} title="NovaShare">
+              <Zap size={28} className="text-accent-purple drop-shadow-[0_0_8px_rgba(125,211,255,0.5)] flex-shrink-0" fill="currentColor" />
+              <div className={`flex-col leading-none ${sidebarCollapsed ? 'hidden' : 'flex'}`}>
+                <span className="text-[1.35rem] font-heading font-bold">
+                  <span className="text-white">Nova</span><span className="bg-[linear-gradient(135deg,#5cc2ec_0%,#cdeeff_100%)] bg-clip-text text-transparent">Share</span>
+                </span>
+                <span className="text-[0.62rem] uppercase tracking-[0.14em] text-text-muted mt-1.5">Direct P2P</span>
+              </div>
+            </div>
+          )}
           <button
             type="button"
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${DESK_NAV_BTN} ${
               mainNavTab === 'home'
                 ? 'bg-accent-purple text-[#06222c] shadow-[0_2px_12px_rgba(125,211,255,0.35)]'
                 : 'bg-transparent text-text-muted hover:text-text-primary'
@@ -4605,12 +4645,12 @@ function App() {
             }}
           >
             <Home size={18} />
-            <span>Home</span>
+            <span className={sidebarCollapsed && isDesk ? 'lg:hidden' : ''}>Home</span>
           </button>
 
           <button
             type="button"
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${DESK_NAV_BTN} ${
               mainNavTab === 'connect'
                 ? 'bg-accent-purple text-[#06222c] shadow-[0_2px_12px_rgba(125,211,255,0.35)]'
                 : 'bg-transparent text-text-muted hover:text-text-primary'
@@ -4630,12 +4670,12 @@ function App() {
                 </span>
               )}
             </div>
-            <span>Connect</span>
+            <span className={sidebarCollapsed && isDesk ? 'lg:hidden' : ''}>Connect</span>
           </button>
 
           <button
             type="button"
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full font-heading text-[0.85rem] font-semibold transition-all duration-200 border-0 cursor-pointer ${DESK_NAV_BTN} ${
               mainNavTab === 'settings'
                 ? 'bg-accent-purple text-[#06222c] shadow-[0_2px_12px_rgba(125,211,255,0.35)]'
                 : 'bg-transparent text-text-muted hover:text-text-primary'
@@ -4648,8 +4688,22 @@ function App() {
             }}
           >
             <Settings size={18} />
-            <span>Settings</span>
+            <span className={sidebarCollapsed && isDesk ? 'lg:hidden' : ''}>Settings</span>
           </button>
+
+          {isDesk && (
+            <button
+              type="button"
+              className={`hidden lg:flex items-center gap-3 mt-auto py-2.5 rounded-xl border-0 bg-transparent text-text-muted hover:text-text-primary hover:bg-white/[0.05] font-heading text-[0.85rem] font-semibold cursor-pointer transition-colors [&_svg]:shrink-0 ${sidebarCollapsed ? 'justify-center px-0' : 'px-4'}`}
+              onClick={toggleSidebar}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              {!sidebarCollapsed && <span>Collapse</span>}
+            </button>
+          )}
         </nav>
       )}
       </div>

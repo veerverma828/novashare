@@ -40,7 +40,8 @@ export function ConnectPanel({
   onCopyRoomCode,
   onShareRoomCode,
   onShowQr,
-  formatWhen
+  formatWhen,
+  desktop = false
 }) {
   const [recentList, setRecentList] = useState(() => getRecentConnections());
   const [customRoom, setCustomRoom] = useState('');
@@ -99,9 +100,9 @@ export function ConnectPanel({
   };
 
   return (
-    <div className="flex-1 flex flex-col gap-4 pb-6 select-none animate-[fadeIn_0.2s_ease]">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className={`flex-1 flex flex-col gap-4 pb-6 select-none animate-[fadeIn_0.2s_ease] ${desktop ? 'lg:grid lg:grid-cols-2 lg:gap-x-6 lg:content-start lg:pb-0' : ''}`}>
+      {/* Header (desktop shows the section title in the page header instead) */}
+      <div className={`flex items-center justify-between ${desktop ? 'lg:hidden' : ''}`}>
         <div>
           <h2 className="text-[1.1rem] font-bold font-heading text-text-primary flex items-center gap-2">
             <Radio size={20} className="text-accent-cyan" /> Connect & Chat
@@ -366,7 +367,7 @@ export function ConnectPanel({
       )}
 
       {/* RECENT CONNECTED DEVICES & CHATS LIST */}
-      <div className="flex-1 flex flex-col gap-2.5">
+      <div className={`flex-1 flex flex-col gap-2.5 ${desktop ? 'lg:col-start-2 lg:row-start-1 lg:row-span-5' : ''}`}>
         <div className="flex items-center justify-between">
           <span className="text-[0.78rem] font-semibold text-text-secondary uppercase tracking-wider flex items-center gap-1.5">
             <Smartphone size={13} className="text-accent-cyan" /> Recent Connected Devices ({recentList.length})
